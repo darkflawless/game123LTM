@@ -5,6 +5,7 @@ import java.io.Serializable;
 /**
  * Player entity - shared between client and server
  */
+
 public class Player implements Serializable {
     private static final long serialVersionUID = 1L;
     private int id;
