@@ -22,7 +22,7 @@ public class Player implements Serializable {
     private float interpolatedX, interpolatedY;
     
     public Player() {
-        this.maxHealth = 100;
+        this.maxHealth = 100; // Increased from 100 to 150
         this.health = maxHealth;
         this.speed = 200f;
         this.alive = true;
@@ -54,6 +54,14 @@ public class Player implements Serializable {
         // Update prediction
         predictedX = x + velocityX * deltaTime;
         predictedY = y + velocityY * deltaTime;
+        
+        // // Health regeneration (0.5 HP per second, only if alive and not at max health)
+        // if (alive && health < maxHealth) {
+        //     health += (int)(deltaTime * 60 * 0.5f); // 0.5 HP per second at 60 FPS
+        //     if (health > maxHealth) {
+        //         health = maxHealth;
+        //     }
+        // }
         
         lastUpdateTime = System.currentTimeMillis();
     }

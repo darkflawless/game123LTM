@@ -19,7 +19,7 @@ public class Bullet implements Serializable {
     
     public Bullet() {
         this.speed = 400f;
-        this.damage = 25;
+        this.damage = 8; 
         this.active = true;
         this.lifeTime = 3.0f; // 3 seconds
         this.creationTime = System.currentTimeMillis();
@@ -67,8 +67,8 @@ public class Bullet implements Serializable {
             return false;
         }
         
-        // Simple rectangle collision (assuming player size is 30x30)
-        float playerSize = 30f;
+        // Simple rectangle collision (updated for larger player size)
+        float playerSize = 45f; // Updated from 30f to 45f
         float bulletSize = 5f;
         
         return x < player.getX() + playerSize &&

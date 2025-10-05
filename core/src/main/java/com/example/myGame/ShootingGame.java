@@ -13,6 +13,7 @@ import com.badlogic.gdx.graphics.Color;
 import com.badlogic.gdx.math.Vector3;
 
 import com.example.myGame.client.GameClient;
+import com.example.myGame.client.PlayerRenderer;
 import com.example.myGame.common.*;
 
 /**
@@ -33,13 +34,13 @@ public class ShootingGame extends ApplicationAdapter {
     private boolean showPrediction = true;
     private boolean showInterpolation = true;
     private boolean showDebugInfo = true;
-
-    // Colors
-    private Color playerColor = Color.BLUE;
-    private Color otherPlayerColor = Color.RED;
-    private Color predictedColor = Color.GREEN;
-    private Color interpolatedColor = Color.YELLOW;
-    private Color bulletColor = Color.WHITE;
+    private boolean showHelpPanel = false;
+    
+    // Demo status tracking
+    private String currentNetworkingMode = "STATE_SYNC";
+    private boolean isDesyncTestEnabled = false;
+    private String lastDemoAction = "Ready for demo";
+    private boolean isNetworkDelayEnabled = true; // Default ON to show lag effects // NEW: Toggle help panel
 
     // Background texture
     private Texture backgroundTexture;
@@ -123,6 +124,39 @@ public class ShootingGame extends ApplicationAdapter {
             showDebugInfo = !showDebugInfo;
             System.out.println("Debug info: " + (showDebugInfo ? "ON" : "OFF"));
         }
+        
+        // DEMO controls - dùng các phím không trùng với di chuyển
+        if (Gdx.input.isKeyJustPressed(Input.Keys.F5)) {
+            currentNetworkingMode = currentNetworkingMode.equals("STATE_SYNC") ? "INPUT_SYNC" : "STATE_SYNC";
+            lastDemoAction = "Switched to " + currentNetworkingMode;
+            System.out.println("🔄 DEMO: Switch networking mode (State Sync <-> Input Sync)");
+            System.out.println("Current mode: " + currentNetworkingMode);
+        }
+        if (Gdx.input.isKeyJustPressed(Input.Keys.F6)) {
+            isDesyncTestEnabled = !isDesyncTestEnabled;
+            lastDemoAction = "Desync test " + (isDesyncTestEnabled ? "ENABLED" : "DISABLED");
+            System.out.println("⚠️ DEMO: Toggle Desync Test (Enable/Disable artificial desync)");
+            System.out.println("Desync test: " + (isDesyncTestEnabled ? "ENABLED" : "DISABLED"));
+        }
+        if (Gdx.input.isKeyJustPressed(Input.Keys.F7)) {
+            lastDemoAction = "Comparing sync modes...";
+            System.out.println("📊 DEMO: Compare networking modes (Check server console)");
+        }
+        if (Gdx.input.isKeyJustPressed(Input.Keys.F8)) {
+            showHelpPanel = !showHelpPanel; // Toggle help panel instead of console
+            lastDemoAction = showHelpPanel ? "Help panel SHOWN" : "Help panel HIDDEN";
+            System.out.println("Help panel: " + (showHelpPanel ? "SHOWN" : "HIDDEN"));
+        }
+        
+        if (Gdx.input.isKeyJustPressed(Input.Keys.F9)) {
+            // NEW: Toggle network delay simulation
+            gameClient.toggleNetworkDelay();
+            isNetworkDelayEnabled = gameClient.isNetworkDelayEnabled();
+            lastDemoAction = "Network delay " + (isNetworkDelayEnabled ? "ENABLED" : "DISABLED") + 
+                           " (" + gameClient.getArtificialDelayMs() + "ms)";
+            System.out.println("🌐 DEMO: Network delay simulation " + 
+                             (isNetworkDelayEnabled ? "ENABLED" : "DISABLED"));
+        }
     }
 
     private void renderGame() {
@@ -144,48 +178,26 @@ public class ShootingGame extends ApplicationAdapter {
             GameState gameState = gameClient.getGameState();
             GameState predictedState = gameClient.getPredictedState();
 
-            // Render players
+            // Render players with enhanced visuals
             for (Player player : gameState.getPlayers().values()) {
                 if (player.isAlive()) {
                     boolean isLocalPlayer = (player.getId() == gameClient.getPlayerId());
-
-                    if (isLocalPlayer) {
-                        // Render our player
-                        shapeRenderer.setColor(playerColor);
-                        shapeRenderer.rect(player.getX(), player.getY(), 30, 30);
-
-                        // Show prediction if enabled
-                        if (showPrediction) {
-                            Player predictedPlayer = predictedState.getPlayer(player.getId());
-                            if (predictedPlayer != null) {
-                                shapeRenderer.setColor(predictedColor.r, predictedColor.g, predictedColor.b, 0.5f);
-                                shapeRenderer.rect(predictedPlayer.getX(), predictedPlayer.getY(), 30, 30);
-                            }
-                        }
-                    } else {
-                        // Render other players
-                        shapeRenderer.setColor(otherPlayerColor);
-                        shapeRenderer.rect(player.getX(), player.getY(), 30, 30);
-
-                        // Show interpolation if enabled
-                        if (showInterpolation) {
-                            shapeRenderer.setColor(interpolatedColor.r, interpolatedColor.g, interpolatedColor.b, 0.5f);
-                            shapeRenderer.rect(player.getInterpolatedX(), player.getInterpolatedY(), 30, 30);
-                        }
+                    Player predictedPlayer = null;
+                    
+                    if (isLocalPlayer && showPrediction) {
+                        predictedPlayer = predictedState.getPlayer(player.getId());
                     }
-
-                    // Health bar
-                    float healthPercent = (float) player.getHealth() / player.getMaxHealth();
-                    shapeRenderer.setColor(1 - healthPercent, healthPercent, 0, 1);
-                    shapeRenderer.rect(player.getX(), player.getY() + 35, 30 * healthPercent, 5);
+                    
+                    // Use enhanced player renderer
+                    PlayerRenderer.renderPlayer(shapeRenderer, player, isLocalPlayer, 
+                                              showPrediction, showInterpolation, predictedPlayer);
                 }
             }
 
-            // Render bullets
-            shapeRenderer.setColor(bulletColor);
+            // Render bullets with enhanced visuals
             for (Bullet bullet : gameState.getBullets().values()) {
                 if (bullet.isActive()) {
-                    shapeRenderer.rect(bullet.getX(), bullet.getY(), 5, 5);
+                    renderEnhancedBullet(shapeRenderer, bullet);
                 }
             }
         }
@@ -205,22 +217,22 @@ public class ShootingGame extends ApplicationAdapter {
             font.draw(batch, "NETWORKED SHOOTING GAME", 10, GameState.WORLD_HEIGHT - 10);
             font.draw(batch, "Player ID: " + gameClient.getPlayerId(), 10, GameState.WORLD_HEIGHT - 30);
 
-            // Controls
-            font.draw(batch, "WASD: Move | Mouse: Aim & Shoot", 10, GameState.WORLD_HEIGHT - 50);
+            // Controls - using ASCII only
+            font.draw(batch, "WASD: Move | Mouse: Aim & Shoot | F8: Help", 10, GameState.WORLD_HEIGHT - 50);
 
             if (showDebugInfo) {
-                // Debug info
+                // Debug info - using ASCII only
                 font.draw(batch, "=== NETWORKING CONCEPTS ===", 10, GameState.WORLD_HEIGHT - 80);
-                font.draw(batch, "BLUE: Your player (authoritative server position)", 10, GameState.WORLD_HEIGHT - 100);
+                font.draw(batch, "HEXAGON: Your player (authoritative server)", 10, GameState.WORLD_HEIGHT - 100);
 
                 if (showPrediction) {
-                    font.draw(batch, "GREEN: Client-side PREDICTION (immediate response)", 10,
+                    font.draw(batch, "GREEN OVERLAY: Client-side PREDICTION (immediate response)", 10,
                             GameState.WORLD_HEIGHT - 120);
                 } else {
                     font.draw(batch, "F1: Show PREDICTION (OFF)", 10, GameState.WORLD_HEIGHT - 120);
                 }
 
-                font.draw(batch, "RED: Other players (server position)", 10, GameState.WORLD_HEIGHT - 140);
+                font.draw(batch, "ROUNDED RECT: Other players (server position)", 10, GameState.WORLD_HEIGHT - 140);
 
                 if (showInterpolation) {
                     font.draw(batch, "YELLOW: INTERPOLATION (smooth movement)", 10, GameState.WORLD_HEIGHT - 160);
@@ -237,12 +249,205 @@ public class ShootingGame extends ApplicationAdapter {
                 font.draw(batch, "Players: " + gameState.getPlayerCount(), 10, GameState.WORLD_HEIGHT - 230);
                 font.draw(batch, "Bullets: " + gameState.getBullets().size(), 10, GameState.WORLD_HEIGHT - 250);
                 font.draw(batch, "FPS: " + Gdx.graphics.getFramesPerSecond(), 10, GameState.WORLD_HEIGHT - 270);
+                
+                // Demo info - updated với key mới
+                font.draw(batch, "=== DEMO CONTROLS ===", 10, GameState.WORLD_HEIGHT - 300);
+                font.draw(batch, "F5-Mode F6-Desync F7-Compare F8-Help F9-Delay", 10, GameState.WORLD_HEIGHT - 320);
+                font.draw(batch, "Check console for demo networking info!", 10, GameState.WORLD_HEIGHT - 340);
             } else {
-                font.draw(batch, "F1/F2/F3: Toggle visualizations | F3: Show debug info", 10,
+                font.draw(batch, "F1/F2/F3: Toggle visualizations | F8: Help", 10,
                         GameState.WORLD_HEIGHT - 80);
             }
         }
 
+        // NEW: Render help panel overlay
+        if (showHelpPanel) {
+            renderHelpPanel();
+        }
+        
+        // NEW: Always show demo status for presentation
+        renderDemoStatus();
+
+        batch.end();
+    }
+
+    /**
+     * Render demo status info - always visible for presentation
+     */
+    private void renderDemoStatus() {
+        // Simple text-only version to avoid batch complications
+        
+        float rightMargin = GameState.WORLD_WIDTH - 250; // Right side of screen
+        float startY = GameState.WORLD_HEIGHT - 60;
+        float lineHeight = 18f;
+        
+        // Demo status title
+        font.setColor(0.3f, 0.7f, 1f, 1f); // Light blue
+        font.draw(batch, "=== DEMO STATUS ===", rightMargin, startY);
+        font.setColor(1f, 1f, 1f, 1f); // Reset to white
+        startY -= lineHeight;
+        
+        // Current networking mode
+        font.setColor(0f, 1f, 0f, 1f); // Green for current mode
+        font.draw(batch, "Mode: " + currentNetworkingMode, rightMargin, startY);
+        font.setColor(1f, 1f, 1f, 1f); // Reset to white
+        startY -= lineHeight;
+        
+        // Desync test status
+        font.setColor(1f, 0.8f, 0f, 1f); // Orange for status
+        font.draw(batch, "Desync: " + (isDesyncTestEnabled ? "ON" : "OFF"), rightMargin, startY);
+        font.setColor(1f, 1f, 1f, 1f); // Reset to white
+        startY -= lineHeight;
+        
+        // Last demo action
+        font.setColor(0.8f, 0.8f, 1f, 1f); // Light purple
+        font.draw(batch, lastDemoAction, rightMargin, startY);
+        font.setColor(1f, 1f, 1f, 1f); // Reset to white
+        startY -= lineHeight;
+        
+        // Active features
+        font.draw(batch, "Prediction: " + (showPrediction ? "ON" : "OFF"), rightMargin, startY);
+        startY -= lineHeight;
+        font.draw(batch, "Interpolation: " + (showInterpolation ? "ON" : "OFF"), rightMargin, startY);
+        startY -= lineHeight;
+        
+        // Network delay status  
+        font.setColor(1f, 0.5f, 0f, 1f); // Orange for network status
+        if (gameClient != null && gameClient.isNetworkDelayEnabled()) {
+            font.draw(batch, "Network Delay: " + gameClient.getArtificialDelayMs() + "ms", rightMargin, startY);
+        } else {
+            font.draw(batch, "Network Delay: OFF", rightMargin, startY);
+        }
+        font.setColor(1f, 1f, 1f, 1f); // Reset to white
+        
+        // Don't call batch.end() here - let caller handle it
+    }
+
+    /**
+     * Renders enhanced bullet with trail effect
+     */
+    private void renderEnhancedBullet(ShapeRenderer shapeRenderer, Bullet bullet) {
+        float x = bullet.getX();
+        float y = bullet.getY();
+        float velX = bullet.getVelocityX();
+        float velY = bullet.getVelocityY();
+        
+        // Calculate velocity magnitude for effects
+        float speed = (float) Math.sqrt(velX * velX + velY * velY);
+        float normalizedSpeed = Math.min(speed / 200f, 1f); // Normalize to 0-1
+        
+        // Bullet trail effect
+        float trailLength = 15f * normalizedSpeed;
+        if (speed > 0) {
+            // Normalize velocity for trail direction
+            float dirX = -velX / speed;
+            float dirY = -velY / speed;
+            
+            // Draw trail with fading effect
+            for (int i = 0; i < 5; i++) {
+                float alpha = (5 - i) * 0.15f; // Fading trail
+                float trailX = x + dirX * trailLength * i * 0.3f;
+                float trailY = y + dirY * trailLength * i * 0.3f;
+                
+                shapeRenderer.setColor(1f, 1f, 0.8f, alpha);
+                shapeRenderer.circle(trailX + 2.5f, trailY + 2.5f, 2f - i * 0.3f);
+            }
+        }
+        
+        // Main bullet body
+        shapeRenderer.setColor(1f, 1f, 1f, 1f); // White core
+        shapeRenderer.circle(x + 2.5f, y + 2.5f, 2.5f);
+        
+        // Inner glow
+        shapeRenderer.setColor(1f, 1f, 0.8f, 0.8f); // Warm white
+        shapeRenderer.circle(x + 2.5f, y + 2.5f, 1.5f);
+        
+        // Core
+        shapeRenderer.setColor(1f, 1f, 0.6f, 1f); // Yellow core
+        shapeRenderer.circle(x + 2.5f, y + 2.5f, 1f);
+    }
+
+    /**
+     * Render help panel overlay - in-game UI instead of console
+     */
+    private void renderHelpPanel() {
+        // Draw semi-transparent background
+        shapeRenderer.begin(ShapeRenderer.ShapeType.Filled);
+        shapeRenderer.setColor(0, 0, 0, 0.8f); // Dark overlay
+        shapeRenderer.rect(50, 50, GameState.WORLD_WIDTH - 100, GameState.WORLD_HEIGHT - 100);
+        
+        // Draw border
+        shapeRenderer.setColor(1, 1, 1, 1f); // White border
+        shapeRenderer.rectLine(50, 50, GameState.WORLD_WIDTH - 50, 50, 2); // Bottom
+        shapeRenderer.rectLine(GameState.WORLD_WIDTH - 50, 50, GameState.WORLD_WIDTH - 50, GameState.WORLD_HEIGHT - 50, 2); // Right
+        shapeRenderer.rectLine(GameState.WORLD_WIDTH - 50, GameState.WORLD_HEIGHT - 50, 50, GameState.WORLD_HEIGHT - 50, 2); // Top
+        shapeRenderer.rectLine(50, GameState.WORLD_HEIGHT - 50, 50, 50, 2); // Left
+        shapeRenderer.end();
+        
+        // Draw text content
+        batch.begin();
+        
+        float startY = GameState.WORLD_HEIGHT - 80;
+        float lineHeight = 20f;
+        float leftMargin = 70f;
+        
+        // Title
+        font.draw(batch, "=== GAME CONTROLS & DEMO GUIDE ===", leftMargin, startY);
+        startY -= lineHeight * 1.5f;
+        
+        // Game controls section
+        font.draw(batch, "BASIC CONTROLS:", leftMargin, startY);
+        startY -= lineHeight;
+        font.draw(batch, "  WASD        - Move player", leftMargin + 20, startY);
+        startY -= lineHeight;
+        font.draw(batch, "  Mouse       - Aim and shoot (left click)", leftMargin + 20, startY);
+        startY -= lineHeight * 1.5f;
+        
+        // Debug controls
+        font.draw(batch, "DEBUG CONTROLS:", leftMargin, startY);
+        startY -= lineHeight;
+        font.draw(batch, "  F1          - Toggle Prediction (green overlay)", leftMargin + 20, startY);
+        startY -= lineHeight;
+        font.draw(batch, "  F2          - Toggle Interpolation (purple overlay)", leftMargin + 20, startY);
+        startY -= lineHeight;
+        font.draw(batch, "  F3          - Toggle debug info", leftMargin + 20, startY);
+        startY -= lineHeight * 1.5f;
+        
+        // Demo controls
+        font.draw(batch, "DEMO CONTROLS (for presentation):", leftMargin, startY);
+        startY -= lineHeight;
+        font.draw(batch, "  F5          - Switch networking mode notification", leftMargin + 20, startY);
+        startY -= lineHeight;
+        font.draw(batch, "  F6          - Toggle desync test notification", leftMargin + 20, startY);
+        startY -= lineHeight;
+        font.draw(batch, "  F7          - Compare networking modes", leftMargin + 20, startY);
+        startY -= lineHeight;
+        font.draw(batch, "  F8          - Toggle this help panel", leftMargin + 20, startY);
+        startY -= lineHeight;
+        font.draw(batch, "  F9          - Toggle network delay (100ms)", leftMargin + 20, startY);
+        startY -= lineHeight * 1.5f;
+        
+        // Networking concepts
+        font.draw(batch, "NETWORKING CONCEPTS VISUALIZATION:", leftMargin, startY);
+        startY -= lineHeight;
+        font.draw(batch, "  HEXAGON     - Your player (authoritative server)", leftMargin + 20, startY);
+        startY -= lineHeight;
+        font.draw(batch, "  ROUNDED BOX - Other players (server position)", leftMargin + 20, startY);
+        startY -= lineHeight;
+        font.draw(batch, "  GREEN       - Client prediction overlay", leftMargin + 20, startY);
+        startY -= lineHeight;
+        font.draw(batch, "  PURPLE      - Interpolation overlay", leftMargin + 20, startY);
+        startY -= lineHeight * 1.5f;
+        
+        // Note
+        font.draw(batch, "NOTE: Demo controls show notifications only.", leftMargin, startY);
+        startY -= lineHeight;
+        font.draw(batch, "Full networking demo requires server implementation.", leftMargin, startY);
+        startY -= lineHeight * 2f;
+        
+        // Close instruction
+        font.draw(batch, "Press F8 again to close this help panel", leftMargin, startY);
+        
         batch.end();
     }
 
