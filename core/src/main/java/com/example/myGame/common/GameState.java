@@ -1,6 +1,5 @@
 package com.example.myGame.common;
 
-import java.util.HashMap;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.io.Serializable;
@@ -49,11 +48,11 @@ public class GameState implements Serializable {
             if (player.isAlive()) {
                 player.update(deltaTime);
                 
-                // Keep players in bounds
+                // Keep players in bounds (updated for new player size)
                 if (player.getX() < 0) player.setX(0);
-                if (player.getX() > WORLD_WIDTH - 30) player.setX(WORLD_WIDTH - 30);
+                if (player.getX() > WORLD_WIDTH - 45) player.setX(WORLD_WIDTH - 45); // Updated from 30 to 45
                 if (player.getY() < 0) player.setY(0);
-                if (player.getY() > WORLD_HEIGHT - 30) player.setY(WORLD_HEIGHT - 30);
+                if (player.getY() > WORLD_HEIGHT - 45) player.setY(WORLD_HEIGHT - 45); // Updated from 30 to 45
             }
         }
         
@@ -86,11 +85,10 @@ public class GameState implements Serializable {
                     
                     // If player died, respawn after delay
                     if (!player.isAlive()) {
-                        // Simple respawn logic - can be improved
-                        player.respawn(
-                            (float)(Math.random() * (WORLD_WIDTH - 30)),
-                            (float)(Math.random() * (WORLD_HEIGHT - 30))
-                        );
+                        // Simple respawn logic with updated player size
+                        float respawnX = (float)(Math.random() * (WORLD_WIDTH - 45));
+                        float respawnY = (float)(Math.random() * (WORLD_HEIGHT - 45));
+                        player.respawn(respawnX, respawnY);
                     }
                     break;
                 }

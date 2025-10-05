@@ -15,6 +15,10 @@ public class GameClient {
     private static final float CLIENT_UPDATE_RATE = 60.0f;
     private static final float CLIENT_UPDATE_INTERVAL = 1.0f / CLIENT_UPDATE_RATE;
     
+    // DEMO: Artificial network delay simulation
+    private static final int ARTIFICIAL_DELAY_MS = 100; // 100ms delay for demo
+    private boolean simulateNetworkDelay = true;
+    
     private DatagramSocket socket;
     private InetAddress serverAddress;
     private GameState gameState;
@@ -23,10 +27,12 @@ public class GameClient {
     private boolean connected;
     private boolean running;
     
-    // Input state
-    private boolean moveLeft, moveRight, moveUp, moveDown;
-    private boolean shooting;
-    private float mouseX, mouseY;
+    // DEMO: Controller để demo networking concepts
+    private NetworkingDemoController demoController;
+    
+    // Input handling
+    private volatile boolean moveLeft, moveRight, moveUp, moveDown, shooting;
+    private volatile float mouseX, mouseY;
     
     // Networking
     private ExecutorService executor;
@@ -38,9 +44,6 @@ public class GameClient {
     private GameState[] stateBuffer; // Buffer of past states
     private int bufferSize = 60; // 1 second at 60fps
     private int bufferIndex = 0;
-    private long serverTimestamp;
-    private long clientTimestamp;
-    private long timeDifference; // Server time - client time
     
     public GameClient() {
         this.gameState = new GameState();
@@ -50,6 +53,7 @@ public class GameClient {
         this.inputSequenceNumber = 0;
         this.executor = Executors.newCachedThreadPool();
         this.scheduler = Executors.newScheduledThreadPool(2);
+        this.demoController = new NetworkingDemoController(); // Initialize demo controller
         
         // Initialize state buffer for interpolation
         this.stateBuffer = new GameState[bufferSize];
@@ -157,11 +161,6 @@ public class GameClient {
             }
         }
         
-        // Store server timestamp for synchronization
-        serverTimestamp = message.getTimestamp();
-        clientTimestamp = System.currentTimeMillis();
-        timeDifference = serverTimestamp - clientTimestamp;
-        
         // Update game state
         gameState = new GameState(newState);
         
@@ -203,6 +202,11 @@ public class GameClient {
     
     private void clientUpdate() {
         if (!connected) return;
+        
+        // DEMO: Process tick với demo controller
+        if (gameState != null) {
+            demoController.processTick(gameState, false);
+        }
         
         // Send input to server
         sendInputToServer();
@@ -255,11 +259,11 @@ public class GameClient {
         // Update predicted position
         player.update(deltaTime);
         
-        // Keep in bounds
+        // Keep in bounds (updated for new player size)
         if (player.getX() < 0) player.setX(0);
-        if (player.getX() > GameState.WORLD_WIDTH - 30) player.setX(GameState.WORLD_WIDTH - 30);
+        if (player.getX() > GameState.WORLD_WIDTH - 45) player.setX(GameState.WORLD_WIDTH - 45);
         if (player.getY() < 0) player.setY(0);
-        if (player.getY() > GameState.WORLD_HEIGHT - 30) player.setY(GameState.WORLD_HEIGHT - 30);
+        if (player.getY() > GameState.WORLD_HEIGHT - 45) player.setY(GameState.WORLD_HEIGHT - 45);
     }
     
     private void performInterpolation() {
@@ -310,9 +314,24 @@ public class GameClient {
     
     private void sendMessage(NetworkMessage message) {
         try {
-            byte[] data = message.serialize();
-            DatagramPacket packet = new DatagramPacket(data, data.length, serverAddress, SERVER_PORT);
-            socket.send(packet);
+            // DEMO: Artificial delay to simulate network latency
+            if (simulateNetworkDelay && ARTIFICIAL_DELAY_MS > 0) {
+                // Use scheduler to delay the message
+                scheduler.schedule(() -> {
+                    try {
+                        byte[] data = message.serialize();
+                        DatagramPacket packet = new DatagramPacket(data, data.length, serverAddress, SERVER_PORT);
+                        socket.send(packet);
+                    } catch (IOException e) {
+                        System.err.println("Error sending delayed message: " + e.getMessage());
+                    }
+                }, ARTIFICIAL_DELAY_MS, TimeUnit.MILLISECONDS);
+            } else {
+                // Send immediately (no delay)
+                byte[] data = message.serialize();
+                DatagramPacket packet = new DatagramPacket(data, data.length, serverAddress, SERVER_PORT);
+                socket.send(packet);
+            }
         } catch (IOException e) {
             System.err.println("Error sending message to server: " + e.getMessage());
         }
@@ -330,6 +349,20 @@ public class GameClient {
     public GameState getGameState() { return gameState; }
     public GameState getPredictedState() { return predictedState; }
     public boolean isConnected() { return connected; }
+    
+    // DEMO: Network delay simulation controls
+    public void toggleNetworkDelay() {
+        simulateNetworkDelay = !simulateNetworkDelay;
+        System.out.println("Network delay simulation: " + (simulateNetworkDelay ? "ON (" + ARTIFICIAL_DELAY_MS + "ms)" : "OFF"));
+    }
+    
+    public boolean isNetworkDelayEnabled() {
+        return simulateNetworkDelay;
+    }
+    
+    public int getArtificialDelayMs() {
+        return ARTIFICIAL_DELAY_MS;
+    }
     public int getPlayerId() { return playerId; }
     
     public void disconnect() {

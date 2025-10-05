@@ -23,6 +23,9 @@ public class GameServer {
     private boolean running;
     private int nextPlayerId;
     
+    // DEMO: Controller để demo State Sync vs Input Sync
+    private NetworkingDemoController demoController;
+    
     // Threading
     private ExecutorService executor;
     private ScheduledExecutorService scheduler;
@@ -33,6 +36,10 @@ public class GameServer {
         this.nextPlayerId = 1;
         this.executor = Executors.newCachedThreadPool();
         this.scheduler = Executors.newScheduledThreadPool(2);
+        this.demoController = new NetworkingDemoController();
+        
+        // In hướng dẫn demo khi khởi động
+        printDemoInstructions();
     }
     
     public void start() {
@@ -118,8 +125,9 @@ public class GameServer {
         
         // Create new player
         Player newPlayer = new Player();
-        newPlayer.setX((float)(Math.random() * (GameState.WORLD_WIDTH - 30)));
-        newPlayer.setY((float)(Math.random() * (GameState.WORLD_HEIGHT - 30)));
+        // Updated spawn bounds for larger player (45x45 instead of 30x30)
+        newPlayer.setX((float)(Math.random() * (GameState.WORLD_WIDTH - 45)));
+        newPlayer.setY((float)(Math.random() * (GameState.WORLD_HEIGHT - 45)));
         gameState.addPlayer(playerId, newPlayer);
         
         System.out.println("Player " + playerId + " joined from " + address + ":" + port);
@@ -160,15 +168,15 @@ public class GameServer {
     }
     
     private void handlePlayerShooting(Player player, float mouseX, float mouseY) {
-        // Calculate shooting direction
-        float dirX = mouseX - (player.getX() + 15); // 15 is half player size
-        float dirY = mouseY - (player.getY() + 15);
+        // Calculate shooting direction (updated for larger player size)
+        float dirX = mouseX - (player.getX() + 22.5f); // 22.5 is half of 45 (new player size)
+        float dirY = mouseY - (player.getY() + 22.5f);
         
         // Create bullet
         Bullet bullet = new Bullet();
         bullet.setOwnerId(player.getId());
-        bullet.setX(player.getX() + 15);
-        bullet.setY(player.getY() + 15);
+        bullet.setX(player.getX() + 22.5f); // Center bullet spawn
+        bullet.setY(player.getY() + 22.5f);
         bullet.setDirection(dirX, dirY);
         
         int bulletId = gameState.getNextBulletId();
@@ -190,6 +198,9 @@ public class GameServer {
     private void gameLoop() {
         // Update game state
         gameState.update(TICK_INTERVAL);
+        
+        // DEMO: Process tick với demo controller
+        demoController.processTick(gameState, true);
         
         // Send game state to all clients
         broadcastGameState();
@@ -258,5 +269,23 @@ public class GameServer {
         } catch (InterruptedException e) {
             server.stop();
         }
+    }
+    
+    /**
+     * In hướng dẫn demo cho bài thuyết trình
+     */
+    private void printDemoInstructions() {
+        System.out.println("\n" + "=".repeat(80));
+        System.out.println("🎓 DEMO NETWORKING CONCEPTS - STATE SYNC vs INPUT SYNC");
+        System.out.println("=".repeat(80));
+        System.out.println("📋 MỤC ĐÍCH:");
+        System.out.println("   • So sánh 2 phương pháp networking trong game multiplayer");
+        System.out.println("   • Minh họa ưu nhược điểm của từng cách tiếp cận");
+        System.out.println("   • Demo tình huống desync và cách phát hiện");
+        System.out.println();
+        demoController.printControls();
+        demoController.printModeComparison();
+        System.out.println("🚀 Server đã sẵn sàng cho demo!");
+        System.out.println("=".repeat(80));
     }
 }
